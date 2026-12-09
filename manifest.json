@@ -1,0 +1,30 @@
+{
+    "package_name": "Output Analyser",
+    "id": "com.auricleaudio.outputanalyser",
+    "title": "Output Analyser",
+    "version": "1.0.0",
+    "manufacturer": "auricle audio",
+    "description": "LUNA's Main output, measured with no plugin: a live L/R meter from LUNA's own Main meter, and Measure Main, which bounces Main offline and shows integrated, short-term and momentary loudness, LRA, true peak, sample peak, PLR, L/R peak and RMS, correlation and the waveform for the whole session or the selection.",
+    "categories": [
+        "Mixing & Mastering",
+        "Utility"
+    ],
+    "sdk_version": "3.1.2",
+    "min_luna_version": "3.1.2",
+    "engines": [
+        "luna"
+    ],
+    "html": "index.html",
+    "targets": [
+        "browser",
+        "window"
+    ],
+    "target": "browser",
+    "width": 420,
+    "height": 780,
+    "min_width": 300,
+    "min_height": 480,
+    "unload_on_close": true,
+    "screenshot": "screenshot.png",
+    "icon": "icon.png"
+}

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Output Analyser (demo: mock LUNA session)</title>
+  <style>
+    /* The auricle look (as in Heliopause): charcoal cards, solar
+       gold readouts, a warm screen. Laid out for LUNA's narrow side panel; wider windows get two
+       columns. */
+    @font-face { font-family: Figtree; src: url(../fonts/Figtree-Regular.ttf); font-weight: 400; }
+    @font-face { font-family: Figtree; src: url(../fonts/Figtree-SemiBold.ttf); font-weight: 600; }
+    @font-face { font-family: Figtree; src: url(../fonts/Figtree-Bold.ttf); font-weight: 700; }
+    @font-face { font-family: ShareTech; src: url(../fonts/ShareTechMono-Regular.ttf); }
+    @font-face { font-family: NotoSerifDisplay; src: url(../fonts/NotoSerifDisplay-Bold.ttf); font-weight: 700; }
+    :root {
+      color-scheme: dark;
+      --accent: #ffd66e; --ceiling: #fff3cf; --amber: #ffb547; --reduction: #ff7a59; --gr-text: #ff9b7d; --platform: #c9b98f;
+      --bg: #16181a; --card: #1e2124; --well: #0a0b0c; --screen: #14110a; --field: #121416;
+      --button: #24282c; --button-hover: #2d3236; --lit: #2a2618; --text: #e7eef0; --button-text: #c9d2d6; --title: #c9d2d6;
+      --muted: #8a949a; --off: #6f777c; --dim: #4a5056; --divider: #2a2e32; --row-divider: #23272b; --track: #0c0d0e;
+      --mono: ShareTech, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); }
+    html, body { overflow-x: hidden; }
+    body { color: var(--text); font: 13px Figtree, -apple-system, Helvetica, sans-serif; -webkit-font-smoothing: antialiased;
+           padding: 10px; min-width: 280px; }
+    [hidden] { display: none !important; }
+    button, select { font: 600 13px Figtree, sans-serif; color: var(--button-text); background: var(--button); border: 1px solid #000;
+                     border-radius: 6px; height: 28px; padding: 0 10px; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.5); }
+    button:hover, select:hover { background: var(--button-hover); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button.primary { color: var(--accent); background: var(--lit); text-shadow: 0 0 8px rgba(255,214,110,0.6); }
+
+    /* Header: Measure Main, Stop, progress */
+    #measure { flex: 1; }
+    .progress { position: relative; height: 18px; margin-top: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+    .progress i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(to right, rgba(255,214,110,0.25), rgba(255,214,110,0.6)); }
+    .progress span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 10px var(--mono); letter-spacing: 0.06em; color: var(--text); }
+
+    /* Live Main meter (LUNA's own, on its own scale) */
+    .live .meterRow { grid-template-columns: 14px 1fr 52px; }
+    .live .bar2 .lvl { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: left; transform: scaleX(0); will-change: transform;
+                       background: linear-gradient(to right, rgba(255,214,110,0.55), rgba(255,214,110,0.7) 75%, var(--ceiling) 94%, #fff); }
+    .live .bar2 .hold { will-change: transform; left: 0; }
+    .clipLamp { font: 10px var(--mono); letter-spacing: 0.06em; padding: 2px 6px; border-radius: 4px; color: var(--dim); background: var(--field); border: 1px solid var(--well); cursor: pointer; }
+    .clipLamp.on { color: #fff; background: #b8452c; box-shadow: 0 0 8px rgba(255,122,89,0.7); }
+    .live { margin-bottom: 12px; }
+    .measuredLabel { margin: 0 0 6px; }
+    /* Reference row and deltas (now minus reference) */
+    .ref { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+    .ref #refText { flex: 1; min-width: 0; font: 10px var(--mono); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ref #refText.set { color: #cfe0ff; }
+    .ref button { height: 24px; font-size: 12px; padding: 0 8px; }
+    .refWarn { margin-top: 6px; font: 10px var(--mono); letter-spacing: 0.04em; color: var(--gr-text); }
+    .d { display: block; font: 10px var(--mono); color: #cfe0ff; min-height: 12px; margin-top: 1px; }
+    .integrated .d { display: inline; margin: 0 0 0 8px; }
+    .liveStats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+    .liveStats .val { font: 14px var(--mono); margin-top: 2px; }
+    /* The measured part: a snapshot, not live. Dimmed while LUNA plays. */
+    .sectionHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin: 4px 2px -4px;
+                   font: 700 12px Figtree; letter-spacing: 0.06em; color: var(--title); }
+    .sectionHead .hint { font: 10px var(--mono); letter-spacing: 0.04em; color: var(--accent); white-space: nowrap; }
+    .measuredPart { transition: opacity 0.2s; }
+    body.playing .measuredPart { opacity: 0.45; }
+    .scope { margin: -4px 0 8px; font: 10px var(--mono); letter-spacing: 0.04em; color: var(--muted); }
+    .top { display: flex; gap: 8px; align-items: center; }
+    .brand { display: flex; align-items: baseline; gap: 6px; margin: 0 2px 8px; }
+    .brand .a { font: 600 14px Figtree; color: var(--button-text); }
+    .brand .n { font: 700 17px NotoSerifDisplay, Georgia, serif; color: #f1f5f6; }
+    .brand #status { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand #status.err { color: var(--gr-text); }
+    #picker { flex: 1; min-width: 0; text-align: left; }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+    .layout > *, .stats > *, .top > * { min-width: 0; }
+    @media (min-width: 720px) { .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .layout .wide { grid-column: 1 / -1; } }
+
+    /* Screen */
+    .bezel { border-radius: 12px; background: var(--well); padding: 6px; box-shadow: inset 0 2px 6px rgba(0,0,0,0.7), 0 1px 0 rgba(255,255,255,0.05); }
+    .screen { position: relative; height: 130px; border-radius: 6px; overflow: hidden; background: var(--screen); }
+    .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .scan { position: absolute; inset: 0; pointer-events: none;
+            background: repeating-linear-gradient(to bottom, rgba(0,0,0,0.18) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 30px rgba(0,0,0,0.7); }
+    .pill { position: absolute; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 5px;
+            background: rgba(8,7,4,0.72); border: 1px solid rgba(255,243,207,0.18); white-space: nowrap; font: 11px var(--mono); }
+    #tpPill { left: 6px; top: 6px; color: var(--ceiling); }
+    #tpPill b { font: 16px var(--mono); font-weight: normal; }
+    #tpPill.over { color: var(--gr-text); }
+    #tpPill.over b { text-shadow: 0 0 6px rgba(255,155,125,0.5); }
+   
+
+    .message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+               text-align: center; color: var(--button-text); font-size: 13px; line-height: 1.4; background: rgba(10,9,6,0.82); padding: 0 16px; }
+
+    /* Cards */
+    .card { position: relative; border-radius: 10px; background: var(--card); border: 1px solid var(--well); padding: 12px;
+            box-shadow: 0 1px 0 rgba(255,255,255,0.04); }
+    .title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+             font: 700 13px Figtree; letter-spacing: 0.06em; color: var(--title); }
+    .title small { font: 10px var(--mono); letter-spacing: 0.06em; color: var(--muted); }
+    .recessed { border-radius: 6px; background: var(--field); border: 1px solid var(--well); padding: 8px 10px;
+                box-shadow: inset 0 1px 3px rgba(0,0,0,0.7), 0 1px 0 rgba(255,255,255,0.04); }
+    .label { font: 10px var(--mono); letter-spacing: 0.06em; color: var(--muted); }
+    .integrated { display: flex; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--row-divider); }
+    .integrated .big { margin-left: auto; font: 26px var(--mono); color: var(--accent); }
+    .integrated .big.glow { text-shadow: 0 0 8px rgba(255,214,110,0.6); }
+    .integrated .unit { font: 12px Figtree; color: var(--muted); margin-left: 5px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 6px; margin-top: 8px; }
+    .stats .val { font: 15px var(--mono); color: var(--text); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+    .stats .val.tp { color: var(--ceiling); }
+    .stats .val.tp.over { color: var(--gr-text); }
+
+    .ends { display: flex; justify-content: space-between; }
+
+    .meters { margin-top: 12px; }
+    .meterRow { display: grid; grid-template-columns: 14px 1fr 46px; align-items: center; gap: 6px; height: 20px; }
+    .bar2 { position: relative; height: 12px; border-radius: 2px; overflow: hidden; background: var(--track); }
+    .bar2 .peak, .bar2 .rms { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+    .bar2 .peak { background: linear-gradient(to right, rgba(255,214,110,0.55), rgba(255,214,110,0.7) 75%, var(--ceiling) 94%, #fff); background-size: var(--w) 100%; }
+    .bar2 .rms { top: 50%; background: var(--amber); }
+    .bar2 .seg { position: absolute; inset: 0; background: repeating-linear-gradient(to right, transparent 0 3px, var(--track) 3px 4px); }
+    .bar2 .hold { position: absolute; top: 0; width: 2px; height: 100%; margin-left: -2px; background: #fff; }
+    .bar2 .limit { position: absolute; top: 0; width: 1px; height: 100%; background: var(--ceiling); }
+    .meterRow .v { font: 13px var(--mono); text-align: right; }
+    .scale { position: relative; height: 12px; margin: 1px 52px 0 20px; }
+    .scale span { position: absolute; transform: translateX(-30%); }
+
+    .corr { margin-top: 12px; }
+    .corr .labels { display: flex; justify-content: space-between; }
+    .corr .track { position: relative; height: 9px; border-radius: 4.5px; margin-top: 5px;
+                   background: linear-gradient(to right, rgba(255,122,89,0.55), #2b2f33 45%, #2b2f33 55%, rgba(255,214,110,0.5)); }
+    .corr .mid { position: absolute; left: 50%; top: 0; width: 1px; height: 100%; background: rgba(255,255,255,0.25); }
+    .corr .marker.ref { background: #cfe0ff; box-shadow: none; opacity: 0.6; }
+    .corr .marker { position: absolute; top: -3px; width: 4px; height: 15px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px var(--accent); }
+
+                background: rgba(255,255,255,0.02); box-shadow: none; }
+  </style>
+</head>
+<body>
+  <div class="brand"><span class="a">Output</span><span class="n">Analyser</span><span id="status">connecting...</span></div>
+  <div class="top">
+    <button id="measure" class="primary" title="Bounces LUNA's Main output offline (the timeline selection, else the whole session) and measures it" disabled>Measure Main</button>
+    <button id="stop" title="Stop measuring" hidden>Stop</button>
+  </div>
+  <div class="progress" id="progress" hidden><i id="progressFill"></i><span id="progressText"></span></div>
+  <div class="ref">
+    <span id="refText" title="A measurement kept in this session to compare later ones with">NO REFERENCE</span>
+    <button id="setRef" title="Keep this measurement in the session; later measurements of the same range show the change from it" disabled>Set as reference</button>
+    <button id="clearRef" title="Forget the reference" hidden>Clear</button>
+  </div>
+  <div class="refWarn" id="refWarn" hidden></div>
+
+  <div class="layout">
+    <div class="wide sectionHead" id="measuredHead"><span id="measuredTitle">NOT MEASURED YET</span><span class="hint" id="liveHint">LIVE · LAST 26 s</span></div>
+    <div class="bezel wide">
+      <div class="screen" id="screen">
+        <canvas id="wave"></canvas>
+        <div class="scan"></div>
+        <div class="pill" id="tpPill">TP <b id="tpValue">–</b> dBTP</div>
+        <div class="message" id="message" hidden></div>
+      </div>
+    </div>
+
+    <div class="card measuredPart">
+      <div class="title">LOUDNESS <small>BS.1770 / EBU R128</small></div>
+      <div class="scope" id="scope">NOT MEASURED YET</div>
+      <div class="recessed">
+        <div class="integrated"><span class="label">INTEGRATED</span><span class="big" id="integrated">–</span><span class="unit">LUFS</span><span class="d" id="d_integrated"></span></div>
+        <div class="stats">
+          <div><div class="label">S-TERM MAX</div><div class="val" id="shortTermMax">–</div><span class="d" id="d_shortTermMax"></span></div>
+          <div><div class="label">MOM. MAX</div><div class="val" id="momentaryMax">–</div><span class="d" id="d_momentaryMax"></span></div>
+          <div><div class="label">LRA</div><div class="val" id="lra">–</div><span class="d" id="d_lra"></span></div>
+          <div><div class="label">LENGTH</div><div class="val" id="length">–</div></div>
+          <div><div class="label" title="Where the loudest 3 seconds end">LOUDEST AT</div><div class="val" id="loudestAt">–</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="title">LEVELS <span class="clipLamp" id="clip" title="LUNA's clip light for Main. Click to clear">CLIP</span></div>
+      <div class="live">
+        <div class="meters" style="margin-top:0">
+        <div class="meterRow"><span class="label"></span><span class="label" id="liveNote">LIVE · LUNA'S MAIN METER (PEAK)</span><span class="label" style="text-align:right" title="Highest level since you clicked it">MAX</span></div>
+        <div class="meterRow"><span class="label">L</span><div class="bar2" id="liveL"><i class="lvl"></i><i class="seg"></i><i class="limit"></i><i class="hold"></i></div><span class="v" id="liveMax" title="Highest level since you clicked it. Click to clear" style="cursor:pointer">–</span></div>
+        <div class="meterRow"><span class="label">R</span><div class="bar2" id="liveR"><i class="lvl"></i><i class="seg"></i><i class="limit"></i><i class="hold"></i></div><span></span></div>
+        <div class="scale label" id="liveScale"></div>
+      </div>
+      <div class="liveStats recessed">
+        <div title="Power average of LUNA's peak meter over the last 3 seconds. Peak-based: not LUFS"><div class="label">PEAK AVG · 3 s</div><div class="val" id="liveAvg">–</div></div>
+        <div title="The live peak at the playhead against the measured peak at the same spot in the song"><div class="label">NOW VS MEASURED HERE</div><div class="val" id="liveVsHere">–</div></div>
+      </div>
+      </div>
+      <div class="measuredPart">
+      <div class="label measuredLabel">MEASURED</div>
+      <div class="recessed stats">
+        <div><div class="label">TRUE PEAK</div><div class="val tp" id="truePeak">–</div><span class="d" id="d_truePeakDb"></span></div>
+        <div><div class="label">SAMPLE PEAK</div><div class="val" id="samplePeak">–</div><span class="d" id="d_samplePeakDb"></span></div>
+        <div><div class="label">PLR</div><div class="val" id="plr">–</div><span class="d" id="d_plr"></span></div>
+      </div>
+      <div class="meters">
+        <div class="meterRow"><span class="label"></span><span class="label">PEAK AND RMS, WHOLE RANGE</span><span class="label" style="text-align:right">RMS</span></div>
+        <div class="meterRow"><span class="label">L</span><div class="bar2" id="barL"><i class="peak"></i><i class="rms"></i><i class="seg"></i><i class="limit"></i><i class="hold"></i></div><span class="v" id="rmsL">–</span></div>
+        <div class="meterRow"><span class="label">R</span><div class="bar2" id="barR"><i class="peak"></i><i class="rms"></i><i class="seg"></i><i class="limit"></i><i class="hold"></i></div><span class="v" id="rmsR">–</span></div>
+        <div class="scale label" id="scale"></div>
+      </div>
+      <div class="corr">
+        <div class="labels label"><span>−1</span><span id="corrText">CORRELATION –</span><span>+1</span></div>
+        <div class="track"><div class="mid"></div><div class="marker ref" id="corrRef" hidden></div><div class="marker" id="corrMarker" hidden></div></div>
+      </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="../vendor/luna.global.js"></script>
+  <script src="../measure.js"></script>
+  <script src="../logic.js"></script>
+  <script src="../screen.js"></script>
+  <script src="demo-boot.js"></script>
+  <script src="../main.js"></script>
+</body>
+</html>

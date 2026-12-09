@@ -1,0 +1,19 @@
+{
+  "name": "output-analyser-luna",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Output Analyser for LUNA: Main output analysis with no plugin",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "serve": "ua-builder serve",
+    "install-addon": "ua-builder install",
+    "pack": "ua-builder pack"
+  },
+  "devDependencies": {
+    "@uaudio/luna-builder-sdk": "file:../../../.claude/plugins/cache/luna-builder-sdk/ua-luna-builder/3.1.2",
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  }
+}
